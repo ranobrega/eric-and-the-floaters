@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://bed2aou643dqg"]
+
+[ext_resource type="Script" uid="uid://cn86pqqm1srme" path="res://scripts/floater.gd" id="1_floater"]
+
+[node name="Floater" type="Node2D" unique_id=1045877495]
+script = ExtResource("1_floater")

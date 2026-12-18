@@ -1,0 +1,97 @@
+[gd_scene format=3 uid="uid://bdcwpmdisp4np"]
+
+[ext_resource type="Script" uid="uid://bpktn4gl5o7iu" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Script" uid="uid://c8lpepbauu2l1" path="res://scripts/hud.gd" id="2_hud"]
+[ext_resource type="PackedScene" uid="uid://cn52o2b1wnmag" path="res://scenes/player.tscn" id="3_player"]
+
+[node name="Main" type="Node2D" unique_id=534315872]
+script = ExtResource("1_main")
+
+[node name="Field" type="Node2D" parent="." unique_id=1241007675]
+position = Vector2(0, 16)
+
+[node name="Board" type="Node2D" parent="Field" unique_id=1121877937]
+
+[node name="Items" type="Node2D" parent="Field" unique_id=471713614]
+
+[node name="Blasts" type="Node2D" parent="Field" unique_id=194349432]
+
+[node name="Entities" type="Node2D" parent="Field" unique_id=175660732]
+
+[node name="Player" parent="Field/Entities" unique_id=692759977 instance=ExtResource("3_player")]
+
+[node name="UI" type="CanvasLayer" parent="." unique_id=1133817755]
+script = ExtResource("2_hud")
+
+[node name="ScoreLabel" type="Label" parent="UI" unique_id=1054469928]
+offset_left = 2.0
+offset_top = 4.0
+offset_right = 2.0
+offset_bottom = 4.0
+theme_override_font_sizes/font_size = 8
+text = "SCORE: 000000"
+
+[node name="BonusLabel" type="Label" parent="UI" unique_id=2062627142]
+offset_left = 66.0
+offset_top = 4.0
+offset_right = 66.0
+offset_bottom = 4.0
+theme_override_font_sizes/font_size = 8
+text = "BONUS: 01000"
+
+[node name="StageLabel" type="Label" parent="UI" unique_id=215139842]
+offset_left = 140.0
+offset_top = 4.0
+offset_right = 140.0
+offset_bottom = 4.0
+theme_override_font_sizes/font_size = 8
+text = "STAGE: 1"
+
+[node name="EricsLabel" type="Label" parent="UI" unique_id=1144408304]
+offset_left = 194.0
+offset_top = 4.0
+offset_right = 194.0
+offset_bottom = 4.0
+theme_override_font_sizes/font_size = 8
+text = "ERICS: 3"
+
+[node name="TitleLabel" type="Label" parent="UI" unique_id=2051827035]
+offset_left = 30.0
+offset_top = 48.0
+offset_right = 30.0
+offset_bottom = 48.0
+theme_override_font_sizes/font_size = 12
+text = "ERIC AND THE FLOATERS"
+
+[node name="BonusTableLabel" type="Label" parent="UI" unique_id=631325413]
+offset_left = 72.0
+offset_top = 76.0
+offset_right = 72.0
+offset_bottom = 76.0
+theme_override_font_sizes/font_size = 8
+text = "BONUS POINTS  01000"
+
+[node name="ControlsLabel" type="Label" parent="UI" unique_id=1733325651]
+offset_left = 36.0
+offset_top = 92.0
+offset_right = 36.0
+offset_bottom = 92.0
+theme_override_font_sizes/font_size = 8
+text = "WASD/ARROWS MOVE, SPACE BOMB"
+
+[node name="HighScoreLabel" type="Label" parent="UI" unique_id=1251204478]
+offset_left = 60.0
+offset_top = 108.0
+offset_right = 60.0
+offset_bottom = 108.0
+theme_override_font_sizes/font_size = 8
+text = "HIGH SCORE: 000000"
+
+[node name="MessageLabel" type="Label" parent="UI" unique_id=1431395358]
+visible = false
+offset_left = 64.0
+offset_top = 100.0
+offset_right = 64.0
+offset_bottom = 100.0
+theme_override_font_sizes/font_size = 8
+text = "PRESS SPACE KEY TO START GAME"

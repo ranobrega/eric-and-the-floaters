@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://dev0j7cfvnkgm"]
+
+[ext_resource type="Script" uid="uid://d01wfftgh74k" path="res://scripts/bomb.gd" id="1_bomb"]
+
+[node name="Bomb" type="Node2D" unique_id=1122202420]
+script = ExtResource("1_bomb")

@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://la5oa4gmb4jq"]
+
+[ext_resource type="Script" uid="uid://bkc4w8u711k7t" path="res://scripts/blast_tile.gd" id="1_blast"]
+
+[node name="BlastTile" type="Node2D" unique_id=511703660]
+script = ExtResource("1_blast")
