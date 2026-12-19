@@ -16,6 +16,7 @@ var bombs_alive := 0
 var invincible := false
 
 var main: Node   # assigned by main.gd (children's @onready run before main joins the group)
+var _just_entered_playing := false
 
 func _ready() -> void:
 	add_to_group("player")
@@ -28,13 +29,19 @@ func _ready() -> void:
 	add_child(sprite)
 
 func _physics_process(_delta: float) -> void:
-	if main.state != "playing": return
+	if main.state != "playing":
+		_just_entered_playing = true
+		return
 	if not moving:
 		var dir := read_input()
 		if dir != Vector2i.ZERO:
 			facing = dir
 			try_step(dir)
-	if Input.is_action_just_pressed("drop_bomb"):
+	# Skip bomb input on the first frame of "playing" — the SPACE that started the game
+	# is still held and would otherwise drop a bomb immediately.
+	if _just_entered_playing:
+		_just_entered_playing = false
+	elif Input.is_action_just_pressed("drop_bomb"):
 		drop_bomb()
 
 func read_input() -> Vector2i:

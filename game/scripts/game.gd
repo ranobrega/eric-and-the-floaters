@@ -14,6 +14,7 @@ var lives := 3
 var high_score := 0
 
 func _ready() -> void:
+	Engine.time_scale = 0.5
 	load_high_score()
 
 func reset_run() -> void:
