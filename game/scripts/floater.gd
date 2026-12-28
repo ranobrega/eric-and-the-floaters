@@ -1,6 +1,7 @@
 # floater.gd - moods, not dice: the color is the danger and the payout.
 extends Node2D
 
+# Mood ladder: color = danger = payout. Escalates over time (see _escalate).
 const MOOD_COLORS := [
 	Color(0.95, 0.85, 0.2),   # 0 yellow   - calm,     30 pts
 	Color(0.3, 0.7, 1.0),     # 1 sky blue - cruising, 80 pts
@@ -8,6 +9,7 @@ const MOOD_COLORS := [
 	Color(0.9, 0.15, 0.1),    # 3 red      - hunting,  180 pts
 ]
 
+# Per-floater state; chase_chance and move_time are set by main on spawn.
 var cell: Vector2i
 var facing := Vector2i.ZERO
 var moving := false
@@ -19,6 +21,7 @@ var anger: Timer
 
 var main: Node   # assigned by main.gd (children's @onready run before main joins the group)
 
+# Join the "floaters" group, draw the mood-colored square, start the anger timer.
 func _ready() -> void:
 	add_to_group("floaters")
 	position = Game.cell_center(cell)
@@ -33,6 +36,7 @@ func _ready() -> void:
 	anger.timeout.connect(_escalate)
 	anger.start()
 
+# Per-frame: contact-kill the player on pixel overlap, else choose a direction and step.
 func _physics_process(_delta: float) -> void:
 	if main.state != "playing": return
 	# Contact death, faithful to 1983: pixel overlap, mid-move pass-throughs included.
@@ -45,6 +49,8 @@ func _physics_process(_delta: float) -> void:
 	if facing == Vector2i.ZERO: return
 	try_step(facing)
 
+# Pick the next step: red moods always chase; others chase with chase_chance,
+# keep momentum, or wander randomly.
 func choose_direction() -> void:
 	var options: Array[Vector2i] = []
 	for dir in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
@@ -67,6 +73,7 @@ func choose_direction() -> void:
 	else:
 		facing = options.pick_random()
 
+# Commit to a step; the tween moves the sprite to the next cell.
 func try_step(dir: Vector2i) -> void:
 	cell = cell + dir
 	moving = true
@@ -74,11 +81,13 @@ func try_step(dir: Vector2i) -> void:
 	tw.tween_property(self, "position", Game.cell_center(cell), move_time)
 	tw.finished.connect(_arrived)
 
+# Step finished: die if a blast is burning on this cell.
 func _arrived() -> void:
 	moving = false
 	if main.is_blast(cell):
 		destroy()
 
+# Anger timer fired: one mood up, faster movement, restart the timer.
 func _escalate() -> void:
 	if mood < 3:
 		mood += 1
@@ -86,14 +95,17 @@ func _escalate() -> void:
 		move_time = maxf(move_time * 0.85, 0.12)   # anger makes you quicker
 		anger.wait_time = randf_range(3.0, 8.0) / (1.0 + 0.15 * (Game.level - 1))   # spec §8: faster on later stages
 
+# BONUS hit zero: jump straight to red mood; every floater hunts.
 func force_red() -> void:
 	# spec §6: BONUS reaching zero turns every live floater red at once.
 	move_time = maxf(move_time * pow(0.85, 3 - mood), 0.12)
 	mood = 3
 	visual.color = MOOD_COLORS[mood]
 
+# Score payout for the current mood.
 func points() -> int:
 	return [30, 80, 130, 180][mood]
 
+# Report death to main (called on blast contact).
 func destroy() -> void:
 	main.floater_died(self)

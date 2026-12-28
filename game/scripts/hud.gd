@@ -1,6 +1,7 @@
 # hud.gd - attached to the UI CanvasLayer. Original vocabulary: STAGE, ERICS.
 extends CanvasLayer
 
+# Refresh all HUD labels every frame from Game and main state.
 func _process(_delta: float) -> void:
 	var main := get_tree().get_first_node_in_group("main")
 	if main == null: return

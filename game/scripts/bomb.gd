@@ -1,8 +1,9 @@
-# bomb.gd
+# bomb.gd - a dropped bomb: fuse timer, explosion, chain reactions.
 extends Node2D
 
 const FUSE := 2.2   # seconds
 
+# Set by the dropper before entering the tree; main assigned on registration.
 var cell: Vector2i
 var power := 2
 var placer: Node   # named "placer": Node2D already has a native "owner" member in 4.8
@@ -10,6 +11,7 @@ var triggered := false
 
 var main: Node   # assigned by main.gd
 
+# Draw the bomb and start the fuse timer.
 func _ready() -> void:
 	position = Game.cell_center(cell)
 	var r := ColorRect.new()
@@ -23,6 +25,7 @@ func _ready() -> void:
 	fuse.timeout.connect(go_off)
 	fuse.start()
 
+# Fuse ended (or chained): unregister, explode, refund the placer's bomb slot.
 func go_off() -> void:
 	if triggered: return
 	triggered = true

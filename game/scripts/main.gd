@@ -2,6 +2,7 @@
 #   LevelBuilder (level generation), Combat (blasts), GameFlow (death/progression).
 extends Node2D
 
+# Cell contents of the board grid.
 enum Kind { EMPTY, WALL, BRICK, EXIT }
 
 const PLAYER_SPAWN := Vector2i(1, Game.ROWS - 2)
@@ -9,6 +10,7 @@ const PLAYER_SPAWN := Vector2i(1, Game.ROWS - 2)
 const BombScene := preload("res://scenes/bomb.tscn")
 const FloaterScene := preload("res://scenes/floater.tscn")
 
+# Board and run state. Dictionaries are keyed by Vector2i cell.
 var grid: Array = []              # grid[y][x] -> Kind
 var bricks_gfx: Dictionary = {}   # Vector2i -> ColorRect
 var buried: Dictionary = {}       # Vector2i -> "exit" | "bomb" | "power" | "speed" | "life"
@@ -24,6 +26,7 @@ var state := "title"              # "title" | "playing" | "dying" | "clear" | "o
 var bonus := 1000
 var bonus_timer: Timer
 
+# Scene tree references.
 @onready var board: Node2D = $Field/Board
 @onready var items_node: Node2D = $Field/Items
 @onready var blasts_node: Node2D = $Field/Blasts
@@ -31,6 +34,7 @@ var bonus_timer: Timer
 @onready var player = $Field/Entities/Player
 @onready var ui: CanvasLayer = $UI
 
+# Wire up the player reference and death signal, then show the title screen.
 func _ready() -> void:
 	add_to_group("main")
 	player.main = self   # children's @onready run before ours; hand them the reference directly
@@ -39,21 +43,26 @@ func _ready() -> void:
 
 # ---------- helpers (used by all modules) ----------
 
+# Cell kind at c; anything off the board counts as WALL.
 func kind_at(c: Vector2i) -> int:
 	if c.x < 0 or c.y < 0 or c.x >= Game.COLS or c.y >= Game.ROWS:
 		return Kind.WALL   # outside the board counts as wall
 	return grid[c.y][c.x]
 
+# True if a player or floater may enter this cell.
 func is_walkable(c: Vector2i) -> bool:
 	var k := kind_at(c)
 	return k == Kind.EMPTY or k == Kind.EXIT
 
+# True if a live blast flame occupies this cell.
 func is_blast(c: Vector2i) -> bool:
 	return blasts.has(c)
 
+# True if a bomb sits on this cell.
 func has_bomb(c: Vector2i) -> bool:
 	return bombs.has(c)
 
+# Build a CELL-sized ColorRect at cell c (caller adds it to the tree).
 func make_rect(c: Vector2i, color: Color) -> ColorRect:
 	var r := ColorRect.new()
 	r.position = Game.cell_topleft(c)
@@ -61,14 +70,17 @@ func make_rect(c: Vector2i, color: Color) -> ColorRect:
 	r.color = color
 	return r
 
+# Grid distance between two cells (no diagonals).
 func manhattan(a: Vector2i, b: Vector2i) -> int:
 	return absi(a.x - b.x) + absi(a.y - b.y)
 
+# True if c is the spawn cell or a neighbour; the corner is kept brick-free.
 func in_spawn_corner(c: Vector2i) -> bool:
 	return manhattan(c, PLAYER_SPAWN) <= 1
 
 # ---------- title / flow ----------
 
+# Enter "title" state and show the title screen labels.
 func show_title() -> void:
 	state = "title"
 	ui.get_node("TitleLabel").show()
@@ -76,12 +88,14 @@ func show_title() -> void:
 	ui.get_node("HighScoreLabel").show()
 	ui.get_node("MessageLabel").hide()
 
+# Leave the title screen and build the first level.
 func start_game() -> void:
 	ui.get_node("TitleLabel").hide()
 	ui.get_node("ControlsLabel").hide()
 	ui.get_node("HighScoreLabel").hide()
 	build_level()
 
+# SPACE/ENTER: start the game from title, restart after game over.
 func _unhandled_input(event: InputEvent) -> void:
 	if not event.is_action_pressed("ui_accept"): return
 	if state == "title":
@@ -92,16 +106,19 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # ---------- bombs: registration (called by player.gd / bomb.gd) ----------
 
+# Called by player.gd on drop: track the bomb and add it to the tree.
 func register_bomb(b) -> void:
 	b.main = self
 	bombs[b.cell] = b
 	entities.add_child(b)
 
+# Called by bomb.gd on explode: stop tracking the cell.
 func remove_bomb(c: Vector2i) -> void:
 	bombs.erase(c)
 
 # ---------- floaters: spawning and line-of-sight ----------
 
+# Place this level's floaters on random walkable cells, away from spawn.
 func spawn_floaters() -> void:
 	var count := 2 + int((Game.level - 1) / 2.0)
 	count = mini(count, 8)               # more floaters per stage
@@ -123,6 +140,8 @@ func spawn_floaters() -> void:
 		placed += 1
 	floaters_alive = count
 
+# Returns the step direction toward the player if aligned on the same row/column
+# with a clear path (no walls/bricks in between), else Vector2i.ZERO.
 func line_to_player(from: Vector2i) -> Vector2i:
 	var p: Vector2i = player.cell
 	var dir := Vector2i.ZERO
@@ -138,6 +157,7 @@ func line_to_player(from: Vector2i) -> Vector2i:
 
 # ---------- bonus stopwatch ----------
 
+# Start the 1000-point bonus countdown; at zero every live floater turns red.
 func start_bonus() -> void:
 	if is_instance_valid(bonus_timer):
 		bonus_timer.stop()
@@ -157,20 +177,26 @@ func start_bonus() -> void:
 
 # ---------- delegation wrappers (preserve external interface) ----------
 
+# Delegate to LevelBuilder (level generation).
 func build_level() -> void:
 	LevelBuilder.build_level(self)
 
+# Delegate to Combat (blast propagation).
 func explode(origin: Vector2i, power: int) -> void:
 	Combat.explode(self, origin, power)
 
+# Delegate to Combat (blast cleanup).
 func remove_blast(c: Vector2i) -> void:
 	Combat.remove_blast(self, c)
 
+# Delegate to GameFlow (floater death scoring).
 func floater_died(f) -> void:
 	GameFlow.floater_died(self, f)
 
+# Delegate to GameFlow (player step resolution).
 func player_arrived(c: Vector2i) -> void:
 	GameFlow.player_arrived(self, c)
 
+# Delegate to GameFlow (player death handling).
 func _on_player_died() -> void:
 	GameFlow.on_player_died(self)

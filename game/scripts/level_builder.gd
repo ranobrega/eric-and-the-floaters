@@ -3,12 +3,14 @@
 class_name LevelBuilder
 extends RefCounted
 
+# Brick density tunables and treasure count.
 const FILL_BASE := 0.40       # brick density on level 1
 const FILL_STEP := 0.03       # extra density per level
 const FILL_MAX := 0.75
 const TREASURES_PER_LEVEL := 4   # one brick per treasure type
 
 
+# Generate a full level: walls, bricks, hidden exit and treasures, then spawn floaters.
 static func build_level(main: Node) -> void:
 	clear_board(main)
 	var rng := RandomNumberGenerator.new()
@@ -78,6 +80,7 @@ static func build_level(main: Node) -> void:
 	main.start_bonus()
 
 
+# Wipe all board state and free every board node except the player.
 static func clear_board(main: Node) -> void:
 	main.bombs.clear()
 	main.blasts.clear()

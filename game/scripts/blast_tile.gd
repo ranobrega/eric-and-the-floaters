@@ -1,4 +1,4 @@
-# blast_tile.gd
+# blast_tile.gd - one flame cell of an explosion; frees itself after LIFETIME.
 extends Node2D
 
 const LIFETIME := 0.45
@@ -7,6 +7,7 @@ var cell: Vector2i
 
 var main: Node   # assigned by main.gd
 
+# Draw the flame and start the lifetime timer.
 func _ready() -> void:
 	position = Game.cell_center(cell)
 	var r := ColorRect.new()
@@ -20,6 +21,7 @@ func _ready() -> void:
 	t.timeout.connect(_fade)
 	t.start()
 
+# Lifetime over: unregister from main and free.
 func _fade() -> void:
 	main.remove_blast(cell)
 	queue_free()

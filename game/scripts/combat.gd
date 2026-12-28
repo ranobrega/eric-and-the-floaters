@@ -6,6 +6,7 @@ extends RefCounted
 const BlastTileScene := preload("res://scenes/blast_tile.tscn")
 
 
+# Detonate a bomb at origin: compute blast cells, draw flames, resolve hits.
 static func explode(main: Node, origin: Vector2i, power: int) -> void:
 	Sfx.explode()
 	for c in blast_cells(main, origin, power):
@@ -13,6 +14,8 @@ static func explode(main: Node, origin: Vector2i, power: int) -> void:
 	check_hazards(main)
 
 
+# All cells hit by a blast: expands power cells in 4 directions. Walls block;
+# bricks block after being destroyed; other bombs chain-detonate.
 static func blast_cells(main: Node, origin: Vector2i, power: int) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = [origin]
 	for dir in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.UP, Vector2i.DOWN]:
@@ -31,6 +34,7 @@ static func blast_cells(main: Node, origin: Vector2i, power: int) -> Array[Vecto
 	return cells
 
 
+# Register and draw a flame tile on cell c (no-op if already burning).
 static func add_blast_tile(main: Node, c: Vector2i) -> void:
 	if main.blasts.has(c): return
 	var bt := BlastTileScene.instantiate()
@@ -40,10 +44,12 @@ static func add_blast_tile(main: Node, c: Vector2i) -> void:
 	main.blasts_node.add_child(bt)
 
 
+# Forget the flame on cell c (called by blast_tile.gd when it fades).
 static func remove_blast(main: Node, c: Vector2i) -> void:
 	main.blasts.erase(c)
 
 
+# Turn a brick cell to EMPTY, free its graphic, score 10, reveal what was buried.
 static func destroy_brick(main: Node, c: Vector2i) -> void:
 	if main.kind_at(c) != main.Kind.BRICK: return
 	main.grid[c.y][c.x] = main.Kind.EMPTY
@@ -54,6 +60,7 @@ static func destroy_brick(main: Node, c: Vector2i) -> void:
 	reveal_hidden(main, c)
 
 
+# Show what a destroyed brick was hiding: the exit door or a treasure item.
 static func reveal_hidden(main: Node, c: Vector2i) -> void:
 	if not main.buried.has(c): return
 	var what: String = main.buried[c]
@@ -70,6 +77,7 @@ static func reveal_hidden(main: Node, c: Vector2i) -> void:
 		main.items_gfx[c] = r
 
 
+# Kill the player and any floater standing in a live blast.
 static func check_hazards(main: Node) -> void:
 	if main.state != "playing": return
 	var p = main.get_tree().get_first_node_in_group("player")
