@@ -303,7 +303,7 @@ No circular dependencies between class_name scripts.
 | `respawn_player(main)` | Reset position, invincibility flash | Yes (`await`) |
 | `game_over(main)` | Save high score, show message | No |
 | `apply_item(main, what, c)` | +500 score, stat upgrade (capped) | No |
-| `level_cleared(main)` | Bank bonus, wait, next level | Yes (`await`) |
+| `level_cleared(main)` | Bank bonus, reset power-ups, next level | Yes (`await`) |
 
 **Called by:** `main.floater_died()` wrapper, `main.player_arrived()` wrapper, `main._on_player_died()` wrapper
 

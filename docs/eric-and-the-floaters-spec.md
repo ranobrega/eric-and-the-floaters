@@ -1,6 +1,6 @@
 # Eric and the Floaters - Game Design Spec
 
-Version: 1.4 (December 9, 2026)
+Version: 1.5 (December 28, 2026)
 Project: Eric and the Floaters, a Bomberman-clone pet project built with Godot 4. Goals: learning game development, private non-commercial use.
 Companion document: "Eric and the Floaters - Godot 4 Build Guide" (implementation, GDScript reference code, milestones).
 
@@ -53,12 +53,12 @@ Layout per the original screenshots:
 ## 7. Treasures and exit
 
 - Four bricks per stage hide one treasure each, one of every type: +1 bomb, +1 blast power, +1 speed, +1 life.
-- A treasure collected at its run cap still pays its 500 points; only the stat is wasted.
-- Total bombs in a run: 3
-- Total blast power in a run: 5
-- Total speed in a run: 3
+- A treasure collected at its cap still pays its 500 points; only the stat is wasted.
+- Total bombs per stage: 3
+- Total blast power per stage: 5
+- Total speed per stage: 3
 - Total lives in a run: 5
-- Upgrades carry over between stages within a run.
+- Bomb, blast power and speed reset at each stage clear: Eric starts every stage with one bomb, minimum blast radius and base speed. Extra ERICS carry over between stages.
 - The exit hides under the brick farthest from the spawn; it is inert until all floaters are dead.
 
 ## 8. Difficulty scaling
@@ -71,7 +71,7 @@ Layout per the original screenshots:
 
 - A run starts with 3 ERICS. On death: 1 second settle, respawn at spawn corner with 2 seconds of invincibility (flashing). Stage layout unchanged.
 - At 0 ERICS: GAME OVER, press Enter to restart the run from stage 1. Check if a HIGH SCORE was achieved, store and show on the Title screen.
-- Upgrades reset between runs.
+- ERICS reset between runs; bomb, power and speed already reset at each stage clear (see §2).
 
 ## 10. Sound
 

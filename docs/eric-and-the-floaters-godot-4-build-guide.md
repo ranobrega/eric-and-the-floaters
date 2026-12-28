@@ -1,6 +1,6 @@
 # Eric and the Floaters - a Bomberman clone in Godot 4
 
-Version: 1.9 (December 11, 2026). Tracks spec v1.4.
+Version: 1.10 (December 28, 2026). Tracks spec v1.5.
 
 Classic 1983 Hudson Soft design, rebuilt as a learning project. You play Eric, you plant bombs, you blow up bricks, you kill floaters, you die to your own bombs because you got greedy. Every lesson below maps a game mechanic to a Godot concept, because the point of a pet project is, hopefully, learning.
 
@@ -93,6 +93,9 @@ var level := 1
 var score := 0
 var lives := 3
 
+func _ready() -> void:
+	Engine.time_scale = 0.75   # global game speed; 1.0 feels too fast, 0.75 is the sweet spot
+
 func reset_run() -> void:
 	level = 1
 	score = 0
@@ -159,7 +162,7 @@ const FloaterScene := preload("res://scenes/floater.tscn")
 
 var grid: Array = []          # grid[y][x] -> Kind
 var bricks_gfx: Dictionary = {}   # Vector2i -> ColorRect
-var buried: Dictionary = {}       # Vector2i -> "exit" | "bomb" | "power" | "speed" (named "buried": Node2D has a native "hidden" member in Godot 4.8)
+var buried: Dictionary = {}       # Vector2i -> "exit" | "bomb" | "power" | "speed" | "life" (named "buried": Node2D has a native "hidden" member in Godot 4.8)
 var items: Dictionary = {}        # Vector2i -> item id (revealed, waiting for pickup)
 var items_gfx: Dictionary = {}    # Vector2i -> ColorRect
 var bombs: Dictionary = {}        # Vector2i -> Bomb
@@ -324,31 +327,46 @@ signal died
 
 const BASE_MOVE_TIME := 0.16       # seconds per cell, affects game feel
 const SPAWN := Vector2i(1, Game.ROWS - 2)
+const START_MAX_BOMBS := 1         # power-ups reset to these at every stage clear (M5)
+const START_POWER := 2             # blast arm length; the minimum radius
+const START_SPEED_LEVEL := 0
 
 var cell: Vector2i = SPAWN
 var facing := Vector2i.DOWN
 var moving := false
-var max_bombs := 1
-var power := 2                     # blast arm length
-var speed_level := 0               # treasure upgrades
+var max_bombs := START_MAX_BOMBS
+var power := START_POWER           # blast arm length
+var speed_level := START_SPEED_LEVEL  # treasure upgrades
 var bombs_alive := 0
 var invincible := false
 
 var main: Node   # assigned by main.gd (children's @onready run before main joins the group)
+var _just_entered_playing := false
 
 func _ready() -> void:
 	add_to_group("player")
 	cell = SPAWN
 	position = Game.cell_center(cell)
+	var sprite := ColorRect.new()
+	sprite.position = Vector2(-8, -8)
+	sprite.size = Vector2(16, 16)
+	sprite.color = Color(0, 0, 0)   # ERIC placeholder: a black block until real art lands
+	add_child(sprite)
 
 func _physics_process(_delta: float) -> void:
-	if main.state != "playing": return
+	if main.state != "playing":
+		_just_entered_playing = true
+		return
 	if not moving:
 		var dir := read_input()
 		if dir != Vector2i.ZERO:
 			facing = dir
 			try_step(dir)
-	if Input.is_action_just_pressed("drop_bomb"):
+	# Skip bomb input on the first frame of "playing": the SPACE that started the game
+	# (M6 title screen) is still held and would otherwise drop a bomb immediately.
+	if _just_entered_playing:
+		_just_entered_playing = false
+	elif Input.is_action_just_pressed("drop_bomb"):
 		drop_bomb()
 
 func read_input() -> Vector2i:
@@ -420,7 +438,7 @@ func _ready() -> void:
 	var r := ColorRect.new()
 	r.position = Vector2(-8, -8)
 	r.size = Vector2(16, 16)
-	r.color = Color(0.1, 0.1, 0.1)
+	r.color = Color(0.1, 0.8, 0.2)   # green bomb
 	add_child(r)
 	var fuse := Timer.new()
 	fuse.wait_time = FUSE
@@ -771,7 +789,7 @@ Done when: floaters wander, dodge nothing, occasionally hunt you through open co
 
 ## M5: Treasures, the exit, and the game loop
 
-Treasures were revealed in M3; here is what they do, plus level progression. Per spec v1.2: four bricks per stage hide one treasure each, one of every type (bomb, power, speed, life), and each stat has a run cap: 3 bombs, 5 blast power, 3 speed, 5 ERICS. A treasure collected at the cap still pays its 500 points; only the stat is wasted.
+Treasures were revealed in M3; here is what they do, plus level progression. Per spec v1.5: four bricks per stage hide one treasure each, one of every type (bomb, power, speed, life). Bomb, power and speed are capped per stage (3 bombs, 5 blast power, 3 speed) because those stats reset at every stage clear; ERICS are capped per run at 5. A treasure collected at the cap still pays its 500 points; only the stat is wasted.
 
 ```gdscript
 # main.gd, items and progression (M5)
@@ -784,11 +802,11 @@ func apply_item(what: String, c: Vector2i) -> void:
 	Game.score += 500
 	match what:
 		"bomb":
-			player.max_bombs = mini(player.max_bombs + 1, 3)       # run cap: 3
+			player.max_bombs = mini(player.max_bombs + 1, 3)       # level cap: 3
 		"power":
-			player.power = mini(player.power + 1, 5)               # run cap: 5
+			player.power = mini(player.power + 1, 5)               # level cap: 5
 		"speed":
-			player.speed_level = mini(player.speed_level + 1, 3)   # run cap: 3
+			player.speed_level = mini(player.speed_level + 1, 3)   # level cap: 3
 		"life":
 			Game.lives = mini(Game.lives + 1, 5)                   # run cap: 5 ERICS
 
@@ -802,7 +820,10 @@ func level_cleared() -> void:
 	player.cell = player.SPAWN
 	player.position = Game.cell_center(player.SPAWN)
 	player.bombs_alive = 0   # clear_board() frees live bombs without go_off(); keep the counter honest
-	# upgrades (bombs, power, speed) carry over: the classic mercy
+	# Power-ups reset each level: one bomb, minimum blast radius, base speed. ERICS carry over.
+	player.max_bombs = player.START_MAX_BOMBS
+	player.power = player.START_POWER
+	player.speed_level = player.START_SPEED_LEVEL
 	build_level()
 ```
 
@@ -830,10 +851,12 @@ extends CanvasLayer
 
 func _process(_delta: float) -> void:
 	var main := get_tree().get_first_node_in_group("main")
+	if main == null: return
 	$ScoreLabel.text = "SCORE: %06d" % Game.score
 	$BonusLabel.text = "BONUS: %05d" % main.bonus
 	$StageLabel.text = "STAGE: %d" % Game.level
 	$EricsLabel.text = "ERICS: %d" % Game.lives
+	$HighScoreLabel.text = "HIGH SCORE: %06d" % Game.high_score
 ```
 
 The BONUS counter, straight from your screenshots: fresh stages read 01000, later moments read 840, 740, 490. It ticks down during play, so it is a stopwatch and a stake at once: dawdle and your clear bonus evaporates. In `main.gd`:
@@ -864,7 +887,7 @@ func start_bonus() -> void:
 
 Call `start_bonus()` at the end of `build_level()`. In `level_cleared()`, bank it — spec §6, not optional: replace the temporary flat `Game.score += 1000 + 100 * Game.level` from M5 with `Game.score += bonus`. And BONUS hitting zero is hostile by spec: the timer above already forces every live floater red via `force_red()` (added to floater.gd in M4). The step metronome gets a lot more urgent when the whole maze is hunting you.
 
-Title screen: add a "title" state, entered in `_ready()` instead of "playing". Defer `build_level()` until the player presses Space (catch `ui_accept` in `_unhandled_input` while `state == "title"` — Space is pinned to `ui_accept` in M0), show TitleLabel, hide it once playing. Per spec §4 the title also shows the BONUS POINTS table, the controls list and HIGH SCORE: add BonusTableLabel, ControlsLabel and HighScoreLabel to the UI layer (e.g. "BONUS POINTS  01000", "W/A/S/D OR ARROWS MOVE, SPACE BOMB") and hide them once playing. High score persistence is a requirement (spec v1.2), not a nicety — see below.
+Title screen: add a "title" state, entered in `_ready()` instead of "playing". Defer `build_level()` until the player presses Space (catch `ui_accept` in `_unhandled_input` while `state == "title"` — Space is pinned to `ui_accept` in M0), show TitleLabel, hide it once playing. The title also shows the controls list and HIGH SCORE: add ControlsLabel and HighScoreLabel to the UI layer (e.g. "WASD/ARROWS MOVE, SPACE BOMB") and hide them once playing. (The original's BONUS POINTS table was tried as a BonusTableLabel and later removed; the BONUS counter already lives in the HUD.) High score persistence is a requirement (spec v1.2), not a nicety — see below.
 
 High score persistence, now a requirement (spec v1.2) and not a nicety. Godot gives you `user://`, a writable per-game directory that survives restarts:
 
@@ -888,7 +911,7 @@ func save_high_score() -> void:
 		f.close()
 ```
 
-Call `load_high_score()` in `reset_run()`, call `save_high_score()` in `game_over()`, and show HIGH SCORE on the title screen. The loop the original drew on its own menu, closed in ten lines.
+Call `load_high_score()` in `_ready()` and `reset_run()`, call `save_high_score()` in `game_over()`, and show HIGH SCORE on the title screen. The loop the original drew on its own menu, closed in ten lines.
 
 Sound, the full set per spec v1.4: five effects, one autoload, zero background music. The ZX Spectrum got all of this out of a 1-bit beeper, which is both an excuse and a target: short, harsh, square-flavored blips, no fidelity anywhere. Generate the samples with jsfxr (free, runs in the browser, exports .wav) and drop them in `res://assets/sfx/`: step_high, step_low, explosion, pop, death.
 
@@ -962,6 +985,23 @@ Polish backlog, in rough order of impact per hour invested:
 
 ---
 
+## Post-M6: how the code is organized now
+
+The milestones above build `main.gd` as one file, which is the right way to learn. The current codebase has since been refactored for readability: `main.gd` keeps the board state and grid helpers, and three static helper classes take over the rest:
+
+```
+scripts/
+  main.gd           # coordinator: state, grid helpers, spawning, bonus, thin delegation wrappers
+  level_builder.gd  # class_name LevelBuilder - level generation, board clearing
+  combat.gd         # class_name Combat - blast propagation, chain reactions, brick destruction
+  game_flow.gd      # class_name GameFlow - death, respawn, level clear, game over, items
+  player.gd, floater.gd, bomb.gd, blast_tile.gd, hud.gd, game.gd, sfx.gd
+```
+
+Each helper is `extends RefCounted` with static functions whose first parameter is `main: Node`; `main.gd` keeps thin wrappers (`build_level()`, `explode()`, `floater_died()`, ...) so `player.gd`, `floater.gd` and `bomb.gd` never had to change. Two things worth knowing when reading the current code: game speed is controlled globally by `Engine.time_scale` in `game.gd::_ready()` (currently 0.75), and every function carries a short doc comment above it. See `docs/dependency-map.md` for the full function-by-function dependency map.
+
+---
+
 ## Concept map: what each milestone taught you
 
 - M0: editor basics, project settings, input actions, autoloads.
@@ -969,7 +1009,7 @@ Polish backlog, in rough order of impact per hour invested:
 - M2: tweens, input polling, node lookups via groups.
 - M3: timers, signals, dictionaries, and the unique joy of self-induced chain reactions.
 - M4: scene instancing, enemy AI as weighted random choice, death and respawn flow.
-- M5: game state machine, difficulty design, the classic "upgrades persist" rule.
+- M5: game state machine, difficulty design, power-up caps and the per-stage reset rule.
 - M6: UI, audio, pathfinding, persistence.
 
 Reference documentation worth bookmarking: Godot's "Your first 2D game" and step-by-step tutorials on docs.godotengine.org use a nearly identical grid game (a Bomberman cousin for the exercises), the "Nodes and scenes" page, and the "Using TileMaps" page for when the ColorRects start embarrassing you.
@@ -988,3 +1028,4 @@ License note: the mechanics are not copyrightable, but the name "Bomberman" and 
 - v1.7, December 11, 2026: window auto-fit. The hardcoded 960x896 window override is gone; `game.gd` now measures the real screen at startup, picks the largest integer scale that fits 240x224 (1920x1200 → 5x, a centered 1200x1120 window), sets `content_scale_factor` to match and centers the window, with stretch scale 1.0 and `allow_hidpi=false` so no extra scaling stacks. Fixes oversized text and a cropped screen on large or HiDPI displays.
 - v1.8, December 11, 2026: reverted the runtime window auto-fit — resizing the window/`content_scale_factor` from game code fights the editor's embedded F5 view and made text bigger, not smaller. M0 now pins a 1:1 240x224 window (override 240x224, stretch scale 1.0, `allow_hidpi=false`), with a note to run the project in its own window (▶ dropdown → "Run Project in a New Window") or as a standalone export for exact sizing; integer upscaling (2x/4x) must raise the window override and stretch scale together.
 - v1.9, December 11, 2026: placeholder visuals made visible. Eric renders as a black 16x16 ColorRect (added in `player.gd._ready()` — previously he had no graphic at all) and bombs render green (`Color(0.1, 0.8, 0.2)` in `bomb.gd`) instead of near-black. Verified at runtime; swap for real sprites in polish backlog item 1.
+- v1.10, December 28, 2026: tracks spec v1.5. Power-ups now reset at every stage clear — `player.gd` gained `START_MAX_BOMBS`/`START_POWER`/`START_SPEED_LEVEL` constants (M2 listing), `level_cleared()` resets to them (M5 listing), and the bomb/power/speed caps are per stage while ERICS stay per run. Listings synced with the current code: bomb-on-start fix (`_just_entered_playing` in `player.gd::_physics_process`, M2), Eric's black placeholder sprite (M2) and the green bomb (M3) now appear in the listings, `Engine.time_scale = 0.75` documented in `game.gd::_ready()` (M0), the `hud.gd` listing gained the null guard and HighScoreLabel (M6), and the title-screen instructions no longer add BonusTableLabel (removed from the game). Added the Post-M6 section describing the `main.gd` refactor into LevelBuilder/Combat/GameFlow, with a pointer to `docs/dependency-map.md`.
