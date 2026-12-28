@@ -56,41 +56,35 @@ theme_override_font_sizes/font_size = 8
 text = "ERICS: 3"
 
 [node name="TitleLabel" type="Label" parent="UI" unique_id=2051827035]
-offset_left = 30.0
-offset_top = 48.0
-offset_right = 30.0
-offset_bottom = 48.0
+offset_left = 43.0
+offset_top = 37.0
+offset_right = 185.0
+offset_bottom = 54.0
 theme_override_font_sizes/font_size = 12
 text = "ERIC AND THE FLOATERS"
 
-[node name="BonusTableLabel" type="Label" parent="UI" unique_id=631325413]
-offset_left = 72.0
-offset_top = 76.0
-offset_right = 72.0
-offset_bottom = 76.0
-theme_override_font_sizes/font_size = 8
-text = "BONUS POINTS  01000"
-
 [node name="ControlsLabel" type="Label" parent="UI" unique_id=1733325651]
-offset_left = 36.0
-offset_top = 92.0
-offset_right = 36.0
-offset_bottom = 92.0
+offset_left = 41.0
+offset_top = 129.0
+offset_right = 181.0
+offset_bottom = 156.0
 theme_override_font_sizes/font_size = 8
-text = "WASD/ARROWS MOVE, SPACE BOMB"
+text = "WASD/ARROWS MOVE 
+SPACE BOMB"
+horizontal_alignment = 1
 
 [node name="HighScoreLabel" type="Label" parent="UI" unique_id=1251204478]
-offset_left = 60.0
-offset_top = 108.0
-offset_right = 60.0
-offset_bottom = 108.0
+offset_left = 68.0
+offset_top = 76.0
+offset_right = 148.0
+offset_bottom = 88.0
 theme_override_font_sizes/font_size = 8
 text = "HIGH SCORE: 000000"
 
 [node name="MessageLabel" type="Label" parent="UI" unique_id=1431395358]
-offset_left = 64.0
-offset_top = 100.0
-offset_right = 64.0
-offset_bottom = 100.0
+offset_left = 49.0
+offset_top = 202.0
+offset_right = 179.0
+offset_bottom = 214.0
 theme_override_font_sizes/font_size = 8
 text = "PRESS SPACE KEY TO START GAME"

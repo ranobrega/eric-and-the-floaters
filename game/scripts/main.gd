@@ -72,14 +72,12 @@ func in_spawn_corner(c: Vector2i) -> bool:
 func show_title() -> void:
 	state = "title"
 	ui.get_node("TitleLabel").show()
-	ui.get_node("BonusTableLabel").show()
 	ui.get_node("ControlsLabel").show()
 	ui.get_node("HighScoreLabel").show()
 	ui.get_node("MessageLabel").hide()
 
 func start_game() -> void:
 	ui.get_node("TitleLabel").hide()
-	ui.get_node("BonusTableLabel").hide()
 	ui.get_node("ControlsLabel").hide()
 	ui.get_node("HighScoreLabel").hide()
 	build_level()

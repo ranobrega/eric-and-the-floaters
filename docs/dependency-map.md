@@ -1,7 +1,8 @@
 # Eric and the Floaters — Dependency Map
 
-Version: 1.0
+Version: 2.0 (post-refactor)
 Tracks: spec v1.4, build guide v1.9
+Architecture: main.gd coordinator + 3 static helper classes (LevelBuilder, Combat, GameFlow)
 
 ---
 
@@ -44,143 +45,112 @@ Main (Node2D, main.gd)
     ├── BonusTableLabel (Label)
     ├── ControlsLabel (Label)
     ├── HighScoreLabel (Label)
-    └── MessageLabel (Label, hidden by default)
+    └── MessageLabel (Label)
 ```
 
 ---
 
-## Script Dependency Graph
+## Script Dependency Graph (v2 — refactored)
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                        AUTOLOADS                                │
-│  ┌──────────────┐         ┌──────────────┐                     │
-│  │   game.gd    │         │   sfx.gd     │                     │
-│  │  (Game)      │         │  (Sfx)       │                     │
-│  │              │         │              │                     │
-│  │ • COLS/ROWS  │         │ • _play()    │                     │
-│  │ • CELL/HUD   │         │ • step()     │                     │
-│  │ • level      │         │ • explode()  │                     │
-│  │ • score      │         │ • pop()      │                     │
-│  │ • lives      │         │ • die()      │                     │
-│  │ • high_score │         │              │                     │
-│  │ • cell_center│         │ Preloads:    │                     │
-│  │ • cell_toplft│         │ 5 .wav files │                     │
-│  │ • reset_run()│         │              │                     │
-│  │ • load/save  │         │              │                     │
-│  │   _high_score│         │              │                     │
-│  └──────┬───────┘         └──────┬───────┘                     │
-│         │                        │                             │
-│         │  referenced by ALL     │  called by:                 │
-│         │  other scripts         │  player.gd, main.gd         │
-│         ▼                        ▼                             │
-├─────────────────────────────────────────────────────────────────┤
-│                      SCENE SCRIPTS                              │
-│                                                                  │
-│  ┌──────────────────────────────────────────────────────────┐  │
-│  │                     main.gd                               │  │
-│  │                   (Main node)                             │  │
-│  │                                                           │  │
-│  │  Depends on:  Game (autoload), Sfx (autoload)            │  │
-│  │  References:  player, bomb.gd, floater.gd,               │  │
-│  │               blast_tile.gd, hud.gd (via $UI)            │  │
-│  │                                                           │  │
-│  │  Preloads:                                            │  │
-│  │    • bomb.tscn → BombScene                              │  │
-│  │    • blast_tile.tscn → BlastTileScene                   │  │
-│  │    • floater.tscn → FloaterScene                        │  │
-│  │                                                           │  │
-│  │  Functions (grouped by responsibility):                 │  │
-│  │                                                           │  │
-│  │  ┌─ Lifecycle ──────────────────────────────────────┐   │  │
-│  │  │ _ready()          → add_to_group, wire player,   │   │  │
-│  │  │                     show_title()                  │   │  │
-│  │  │ show_title()      → set state="title", show UI   │   │  │
-│  │  │ start_game()      → hide title UI, build_level() │   │  │
-│  │  │ _unhandled_input()→ ui_accept: title→start,      │   │  │
-│  │  │                     over→restart                  │   │  │
-│  │  └───────────────────────────────────────────────────┘   │  │
-│  │                                                           │  │
-│  │  ┌─ Grid Helpers ────────────────────────────────────┐   │  │
-│  │  │ kind_at(c)       → grid lookup, WALL if out of   │   │  │
-│  │  │                     bounds                         │   │  │
-│  │  │ is_walkable(c)   → EMPTY or EXIT                  │   │  │
-│  │  │ is_blast(c)      → blasts.has(c)                  │   │  │
-│  │  │ has_bomb(c)      → bombs.has(c)                   │   │  │
-│  │  │ make_rect(c,col) → ColorRect factory              │   │  │
-│  │  │ manhattan(a,b)   → distance metric                │   │  │
-│  │  │ in_spawn_corner(c)→ manhattan <= 1 from spawn     │   │  │
-│  │  └───────────────────────────────────────────────────┘   │  │
-│  │                                                           │  │
-│  │  ┌─ Level Generation ────────────────────────────────┐   │  │
-│  │  │ build_level()     → clear_board(), gen walls,     │   │  │
-│  │  │                     gen bricks, hide exit+treasure│   │  │
-│  │  │                     draw board, spawn_floaters(), │   │  │
-│  │  │                     start_bonus()                  │   │  │
-│  │  │ clear_board()     → free all dynamic nodes,       │   │  │
-│  │  │                     clear dictionaries             │   │  │
-│  │  └───────────────────────────────────────────────────┘   │  │
-│  │                                                           │  │
-│  │  ┌─ Bombs & Blasts ──────────────────────────────────┐   │  │
-│  │  │ register_bomb(b)  → bombs[cell]=b, add to tree    │   │  │
-│  │  │ remove_bomb(c)    → bombs.erase(c)                │   │  │
-│  │  │ explode(origin,p) → Sfx.explode(), blast_cells(), │   │  │
-│  │  │                     add_blast_tile() × N,          │   │  │
-│  │  │                     check_hazards()                │   │  │
-│  │  │ blast_cells(o,p)  → cross pattern, destroy_brick(),│   │  │
-│  │  │                     chain() other bombs            │   │  │
-│  │  │ add_blast_tile(c) → instantiate BlastTileScene    │   │  │
-│  │  │ remove_blast(c)   → blasts.erase(c)               │   │  │
-│  │  │ destroy_brick(c)  → grid=EMPTY, +10 score,        │   │  │
-│  │  │                     reveal_hidden()                │   │  │
-│  │  │ reveal_hidden(c)  → exit→Kind.EXIT + gfx,         │   │  │
-│  │  │                     treasure→items[c] + gfx        │   │  │
-│  │  │ check_hazards()   → player.death() if in blast,   │   │  │
-│  │  │                     floater.destroy() if in blast  │   │  │
-│  │  └───────────────────────────────────────────────────┘   │  │
-│  │                                                           │  │
-│  │  ┌─ Floaters & Death ────────────────────────────────┐   │  │
-│  │  │ spawn_floaters()  → count/speed/chance by level,  │   │  │
-│  │  │                     instantiate FloaterScene       │   │  │
-│  │  │ line_to_player(f) → LOS check, returns direction  │   │  │
-│  │  │ floater_died(f)   → -1 alive, +points, Sfx.pop(), │   │  │
-│  │  │                     open exit if last one          │   │  │
-│  │  │ player_arrived(c) → apply_item(), blast death,    │   │  │
-│  │  │                     exit→level_cleared()           │   │  │
-│  │  │ _on_player_died() → Sfx.die(), -1 life, await 1s, │   │  │
-│  │  │                     respawn or game_over()         │   │  │
-│  │  │ respawn_player()  → reset pos, invincible flash   │   │  │
-│  │  │ game_over()       → state="over", save_high_score│   │  │
-│  │  └───────────────────────────────────────────────────┘   │  │
-│  │                                                           │  │
-│  │  ┌─ Items & Progression ─────────────────────────────┐   │  │
-│  │  │ apply_item(what,c)→ +500 score, stat upgrade      │   │  │
-│  │  │                     (capped: 3/5/3/5)              │   │  │
-│  │  │ level_cleared()   → +bonus score, await 1s,       │   │  │
-│  │  │                     level+1, build_level()         │   │  │
-│  │  └───────────────────────────────────────────────────┘   │  │
-│  │                                                           │  │
-│  │  ┌─ BONUS Stopwatch ─────────────────────────────────┐   │  │
-│  │  │ start_bonus()     → free old timer, bonus=1000,   │   │  │
-│  │  │                     0.25s tick, at 0→force_red()  │   │  │
-│  │  └───────────────────────────────────────────────────┘   │  │
-│  └───────────────────────────────────────────────────────────┘  │
-│         │                    │                    │              │
-│         │ sets .main on      │ instantiates       │ polls via    │
-│         ▼                    ▼                    ▼              │
-│  ┌─────────────┐      ┌─────────────┐      ┌─────────────┐      │
-│  │ player.gd   │      │  bomb.gd    │      │  hud.gd     │      │
-│  │ (Player)    │      │  (Bomb)     │      │  (UI)       │      │
-│  └──────┬──────┘      └──────┬──────┘      └─────────────┘      │
-│         │                    │                                   │
-│         │ calls              │ calls                             │
-│         ▼                    ▼                                   │
-│  ┌─────────────┐      ┌─────────────┐                           │
-│  │ floater.gd  │      │blast_tile.gd│                           │
-│  │ (Floater)   │      │(BlastTile)  │                           │
-│  └─────────────┘      └─────────────┘                           │
-│                                                                  │
-└──────────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────┐
+│                        AUTOLOADS                                    │
+│  ┌──────────────┐         ┌──────────────┐                          │
+│  │   game.gd    │         │   sfx.gd     │                          │
+│  │  (Game)      │         │  (Sfx)       │                          │
+│  │              │         │              │                          │
+│  │ • COLS/ROWS  │         │ • step()     │                          │
+│  │ • CELL/HUD   │         │ • explode()  │                          │
+│  │ • level      │         │ • pop()      │                          │
+│  │ • score      │         │ • die()      │                          │
+│  │ • lives      │         │              │                          │
+│  │ • high_score │         │ Preloads:    │                          │
+│  │ • cell_center│         │ 5 .wav files │                          │
+│  │ • cell_toplft│         │              │                          │
+│  │ • reset_run()│         │              │                          │
+│  │ • load/save  │         │              │                          │
+│  │   _high_score│         │              │                          │
+│  │ • time_scale │         │              │                          │
+│  └──────┬───────┘         └──────┬───────┘                          │
+│         │                        │                                  │
+│         │  referenced by ALL     │  called by:                      │
+│         │  scripts               │  player, main, helpers           │
+│         ▼                        ▼                                  │
+├─────────────────────────────────────────────────────────────────────┤
+│                    STATIC HELPER CLASSES                            │
+│                  (class_name + extends RefCounted)                  │
+│                  All state lives in main.gd                         │
+│                                                                     │
+│  ┌────────────────────┐  ┌──────────────────┐  ┌─────────────────┐ │
+│  │  LevelBuilder      │  │  Combat          │  │  GameFlow       │ │
+│  │  level_builder.gd  │  │  combat.gd       │  │  game_flow.gd   │ │
+│  │  (93 lines)        │  │  (80 lines)      │  │  (90 lines)     │ │
+│  │                    │  │                  │  │                 │ │
+│  │ static funcs:      │  │ static funcs:    │  │ static funcs:   │ │
+│  │ • build_level(m)   │  │ • explode(m,o,p) │  │ • floater_died  │ │
+│  │ • clear_board(m)   │  │ • blast_cells    │  │ • player_arrived│ │
+│  │                    │  │ • add_blast_tile │  │ • on_player_died│ │
+│  │ consts:            │  │ • remove_blast   │  │ • respawn_player│ │
+│  │ • FILL_BASE/STEP   │  │ • destroy_brick  │  │ • game_over     │ │
+│  │ • FILL_MAX         │  │ • reveal_hidden  │  │ • apply_item    │ │
+│  │ • TREASURES_PER    │  │ • check_hazards  │  │ • level_cleared │ │
+│  │                    │  │                  │  │                 │ │
+│  │ preloads:          │  │ preloads:        │  │ references:     │ │
+│  │ (none)             │  │ • blast_tile.tscn│  │ • LevelBuilder  │ │
+│  │                    │  │                  │  │   .build_level()│ │
+│  └─────────┬──────────┘  └────────┬─────────┘  └────────┬────────┘ │
+│            │                      │                      │          │
+│            └──────────────────────┼──────────────────────┘          │
+│                                   ▼                                 │
+│  ┌──────────────────────────────────────────────────────────────┐  │
+│  │                     main.gd                                   │  │
+│  │                   (Main node, 178 lines)                      │  │
+│  │                                                               │  │
+│  │  Owns ALL state: grid, bombs, blasts, items, buried,          │  │
+│  │  exit_cell, exit_open, floaters_alive, state, bonus, etc.     │  │
+│  │                                                               │  │
+│  │  enum Kind { EMPTY, WALL, BRICK, EXIT }                       │  │
+│  │  const PLAYER_SPAWN                                           │  │
+│  │                                                               │  │
+│  │  Grid helpers (called by helpers + entity scripts):           │  │
+│  │    kind_at()  is_walkable()  is_blast()  has_bomb()           │  │
+│  │    make_rect()  manhattan()  in_spawn_corner()                │  │
+│  │                                                               │  │
+│  │  Entity management:                                           │  │
+│  │    register_bomb()  remove_bomb()                             │  │
+│  │    spawn_floaters()  line_to_player()                         │  │
+│  │    start_bonus()                                            │  │
+│  │                                                               │  │
+│  │  Title/flow:                                                  │  │
+│  │    _ready()  show_title()  start_game()  _unhandled_input()   │  │
+│  │                                                               │  │
+│  │  Delegation wrappers (preserve external interface):           │  │
+│  │    build_level()      → LevelBuilder.build_level(self)        │  │
+│  │    explode()          → Combat.explode(self, ...)             │  │
+│  │    remove_blast()     → Combat.remove_blast(self, ...)        │  │
+│  │    floater_died()     → GameFlow.floater_died(self, ...)      │  │
+│  │    player_arrived()   → GameFlow.player_arrived(self, ...)    │  │
+│  │    _on_player_died()  → GameFlow.on_player_died(self)         │  │
+│  └──────────────────────────────────────────────────────────────┘  │
+│         │                    │                    │                 │
+│         │ sets .main on      │ instantiates       │ polls via       │
+│         ▼                    ▼                    ▼                 │
+│  ┌─────────────┐      ┌─────────────┐      ┌─────────────┐         │
+│  │ player.gd   │      │  bomb.gd    │      │  hud.gd     │         │
+│  │ (Player)    │      │  (Bomb)     │      │  (UI)       │         │
+│  └──────┬──────┘      └──────┬──────┘      └─────────────┘         │
+│         │                    │                                      │
+│         │ calls              │ calls                                │
+│         ▼                    ▼                                      │
+│  ┌─────────────┐      ┌─────────────┐                              │
+│  │ floater.gd  │      │blast_tile.gd│                              │
+│  │ (Floater)   │      │(BlastTile)  │                              │
+│  └─────────────┘      └─────────────┘                              │
+│                                                                     │
+└─────────────────────────────────────────────────────────────────────┘
+
+Helper cross-dependency:  GameFlow ──→ LevelBuilder (level_cleared → build_level)
+No circular dependencies between class_name scripts.
 ```
 
 ---
@@ -194,16 +164,17 @@ Main (Node2D, main.gd)
 **Exports to all scripts:**
 | Member | Type | Used By |
 |--------|------|---------|
-| `COLS`, `ROWS`, `CELL`, `HUD` | const int | main, player, floater, bomb, blast_tile |
-| `level` | var int | main, floater, hud |
-| `score` | var int | main, hud |
-| `lives` | var int | main, hud |
+| `COLS`, `ROWS`, `CELL`, `HUD` | const int | main, player, floater, bomb, blast_tile, all helpers |
+| `level` | var int | main, floater, hud, LevelBuilder, GameFlow |
+| `score` | var int | main, hud, Combat, GameFlow |
+| `lives` | var int | main, hud, GameFlow |
 | `high_score` | var int | hud |
-| `cell_center(c)` | func | player, floater, bomb, blast_tile, main |
-| `cell_topleft(c)` | func | main |
+| `cell_center(c)` | func | player, floater, bomb, blast_tile, GameFlow |
+| `cell_topleft(c)` | func | main (make_rect) |
 | `reset_run()` | func | main |
 | `load_high_score()` | func | game (internal), main (via reset_run) |
-| `save_high_score()` | func | main |
+| `save_high_score()` | func | GameFlow (game_over) |
+| `Engine.time_scale` | set in `_ready()` | global (0.5 = half speed) |
 
 **File I/O:** `user://eric.save` (read on `_ready`/`reset_run`, write on `save_high_score`)
 
@@ -213,38 +184,130 @@ Main (Node2D, main.gd)
 
 **Depends on:** 5 preloaded `.wav` files in `res://assets/sfx/`
 
-**Exports to:** player.gd, main.gd
+**Exports to:** player.gd, main.gd, Combat, GameFlow
 
 | Member | Type | Called By |
 |--------|------|-----------|
 | `step()` | func | player.gd `try_step()` |
-| `explode()` | func | main.gd `explode()` |
-| `pop()` | func | main.gd `floater_died()` |
-| `die()` | func | main.gd `_on_player_died()` |
+| `explode()` | func | Combat `explode()` |
+| `pop()` | func | GameFlow `floater_died()` |
+| `die()` | func | GameFlow `on_player_died()` |
 
 **Internal:** 8-channel `AudioStreamPlayer` pool, alternating step toggle
 
 ---
 
-### `main.gd` (Main node)
+### `main.gd` (Main node — coordinator, 178 lines)
 
 **Depends on:**
 - `Game` (autoload) — constants, score, lives, level
-- `Sfx` (autoload) — explode, pop, die
-- `player.gd` — via `$Field/Entities/Player`, calls `player.death()`, reads `player.cell`, sets `player.main`
-- `bomb.gd` — via `BombScene` preload, calls `bomb.chain()`, sets `bomb.main`
-- `floater.gd` — via `FloaterScene` preload, calls `floater.destroy()`, `floater.force_red()`, `floater.points()`, sets `floater.main`
-- `blast_tile.gd` — via `BlastTileScene` preload, sets `bt.main`
-- `hud.gd` — via `$UI` (CanvasLayer with hud.gd attached)
+- `Sfx` (autoload) — via helpers
+- `LevelBuilder` (class_name) — `build_level()` wrapper
+- `Combat` (class_name) — `explode()`, `remove_blast()` wrappers
+- `GameFlow` (class_name) — `floater_died()`, `player_arrived()`, `_on_player_died()` wrappers
+- `player.gd` — via `$Field/Entities/Player`
+- `hud.gd` — via `$UI`
 
-**Group membership:** `add_to_group("main")` — queried by `hud.gd` and `floater.gd`
+**Owns ALL game state:** `grid`, `bricks_gfx`, `buried`, `items`, `items_gfx`, `bombs`, `blasts`, `exit_cell`, `exit_open`, `exit_gfx`, `floaters_alive`, `state`, `bonus`, `bonus_timer`
+
+**Group membership:** `add_to_group("main")` — queried by `hud.gd`
 
 **Signals connected:**
-- `player.died` → `_on_player_died()`
+- `player.died` → `_on_player_died()` → delegates to `GameFlow.on_player_died(self)`
 
-**Signals emitted:** none
+**Public interface (called by entity scripts):**
+| Method | Called By | Delegates To |
+|--------|-----------|--------------|
+| `kind_at(c)` | helpers, floater | — (native) |
+| `is_walkable(c)` | player, floater, helpers | — (native) |
+| `is_blast(c)` | player, floater, helpers | — (native) |
+| `has_bomb(c)` | player, floater | — (native) |
+| `make_rect(c, color)` | LevelBuilder, Combat | — (native) |
+| `manhattan(a, b)` | LevelBuilder, main | — (native) |
+| `in_spawn_corner(c)` | LevelBuilder | — (native) |
+| `register_bomb(b)` | player.gd | — (native) |
+| `remove_bomb(c)` | bomb.gd | — (native) |
+| `spawn_floaters()` | LevelBuilder | — (native) |
+| `line_to_player(from)` | floater.gd | — (native) |
+| `start_bonus()` | LevelBuilder | — (native) |
+| `build_level()` | main (internal) | → `LevelBuilder.build_level(self)` |
+| `explode(origin, power)` | bomb.gd | → `Combat.explode(self, ...)` |
+| `remove_blast(c)` | blast_tile.gd | → `Combat.remove_blast(self, c)` |
+| `floater_died(f)` | floater.gd | → `GameFlow.floater_died(self, f)` |
+| `player_arrived(c)` | player.gd | → `GameFlow.player_arrived(self, c)` |
+| `_on_player_died()` | signal handler | → `GameFlow.on_player_died(self)` |
 
-**State machine:** `"title"` → `"playing"` → `"dying"` → `"playing"` / `"over"` / `"clear"` → `"playing"`
+---
+
+### `level_builder.gd` (`class_name LevelBuilder`, 93 lines)
+
+**Type:** `extends RefCounted`, all methods `static`, takes `main: Node` as first parameter
+
+**Depends on:**
+- `Game` (autoload) — `ROWS`, `COLS`, `level`
+- `main` (parameter) — reads/writes all board state, calls `main.kind_at()`, `main.make_rect()`, `main.manhattan()`, `main.in_spawn_corner()`, `main.spawn_floaters()`, `main.start_bonus()`
+
+**Constants:** `FILL_BASE`, `FILL_STEP`, `FILL_MAX`, `TREASURES_PER_LEVEL`
+
+**Static methods:**
+| Method | Purpose |
+|--------|---------|
+| `build_level(main)` | Full level generation: walls, bricks, exit/treasure placement, board rendering, floater spawn, bonus start |
+| `clear_board(main)` | Free all dynamic nodes, clear all dictionaries |
+
+**Called by:** `main.build_level()` wrapper, `GameFlow.level_cleared()`
+
+---
+
+### `combat.gd` (`class_name Combat`, 80 lines)
+
+**Type:** `extends RefCounted`, all methods `static`, takes `main: Node` as first parameter
+
+**Depends on:**
+- `Game` (autoload) — `score`
+- `Sfx` (autoload) — `explode()`
+- `main` (parameter) — reads/writes `grid`, `bombs`, `blasts`, `buried`, `items`, `bricks_gfx`, calls `main.kind_at()`, `main.make_rect()`, `main.is_blast()`
+- `BlastTileScene` (preload) — `res://scenes/blast_tile.tscn`
+
+**Static methods:**
+| Method | Purpose |
+|--------|---------|
+| `explode(main, origin, power)` | Entry point: Sfx, blast_cells, add tiles, check hazards |
+| `blast_cells(main, origin, power)` | Cross-pattern propagation, brick destruction, bomb chaining |
+| `add_blast_tile(main, c)` | Instantiate BlastTile, register in main.blasts |
+| `remove_blast(main, c)` | Remove from main.blasts |
+| `destroy_brick(main, c)` | Clear grid cell, free gfx, +10 score, reveal hidden |
+| `reveal_hidden(main, c)` | Exit → Kind.EXIT + gfx; treasure → items + gfx |
+| `check_hazards(main)` | Kill player/floaters standing in blasts |
+
+**Called by:** `main.explode()` wrapper, `main.remove_blast()` wrapper, `bomb.go_off()` (via main.explode)
+
+---
+
+### `game_flow.gd` (`class_name GameFlow`, 90 lines)
+
+**Type:** `extends RefCounted`, all methods `static`, takes `main: Node` as first parameter
+
+**Depends on:**
+- `Game` (autoload) — `score`, `lives`, `level`, `cell_center()`, `save_high_score()`
+- `Sfx` (autoload) — `pop()`, `die()`
+- `LevelBuilder` (class_name) — `build_level()` called from `level_cleared()`
+- `main` (parameter) — reads/writes `state`, `floaters_alive`, `exit_open`, `exit_gfx`, `bonus`, `items`, `items_gfx`, `player`, `ui`
+
+**Static methods:**
+| Method | Purpose | Async? |
+|--------|---------|--------|
+| `floater_died(main, f)` | Score, sfx, free floater, unlock exit if last | No |
+| `player_arrived(main, c)` | Item pickup, blast death, exit check | No |
+| `on_player_died(main)` | Death sequence: sfx, lives-1, wait, respawn/game_over | Yes (`await`) |
+| `respawn_player(main)` | Reset position, invincibility flash | Yes (`await`) |
+| `game_over(main)` | Save high score, show message | No |
+| `apply_item(main, what, c)` | +500 score, stat upgrade (capped) | No |
+| `level_cleared(main)` | Bank bonus, wait, next level | Yes (`await`) |
+
+**Called by:** `main.floater_died()` wrapper, `main.player_arrived()` wrapper, `main._on_player_died()` wrapper
+
+**Cross-helper dependency:** `GameFlow.level_cleared()` → `LevelBuilder.build_level(main)`
 
 ---
 
@@ -253,17 +316,15 @@ Main (Node2D, main.gd)
 **Depends on:**
 - `Game` (autoload) — `CELL`, `ROWS`, `cell_center()`
 - `Sfx` (autoload) — `step()`
-- `main` (set by main.gd) — `state`, `is_walkable()`, `has_bomb()`, `register_bomb()`, `player_arrived()`
+- `main` (set by main.gd) — `state`, `is_walkable()`, `has_bomb()`, `register_bomb()`, `player_arrived()` (wrapper → GameFlow)
 - `bomb.tscn` — preloaded inline in `drop_bomb()`
 
-**Group membership:** `add_to_group("player")` — queried by `main.gd` `check_hazards()` and `floater.gd` `_physics_process()`
+**Group membership:** `add_to_group("player")` — queried by `Combat.check_hazards()` and `floater.gd`
 
 **Signals emitted:**
-- `died` → connected to `main.gd::_on_player_died()`
+- `died` → connected to `main.gd::_on_player_died()` → `GameFlow.on_player_died()`
 
-**Called by:**
-- `main.gd` — sets `.main`, connects `died`, calls `death()`, `show()`, reads `.cell`, `.SPAWN`, `.bombs_alive`, `.max_bombs`, `.power`, `.speed_level`, `.invincible`, `.position`
-- `floater.gd` — calls `death()` on pixel overlap
+**Unchanged by refactor.**
 
 ---
 
@@ -271,13 +332,12 @@ Main (Node2D, main.gd)
 
 **Depends on:**
 - `Game` (autoload) — `CELL`, `level`, `cell_center()`
-- `main` (set by main.gd) — `state`, `is_walkable()`, `has_bomb()`, `line_to_player()`, `is_blast()`, `floater_died()`
-- `player` — via `get_tree().get_first_node_in_group("player")`, reads `.position`, calls `.death()`
+- `main` (set by main.gd) — `state`, `is_walkable()`, `has_bomb()`, `line_to_player()`, `is_blast()`, `floater_died()` (wrapper → GameFlow)
+- `player` — via `get_tree().get_first_node_in_group("player")`
 
-**Group membership:** `add_to_group("floaters")` — queried by `main.gd` `check_hazards()` and bonus timer
+**Group membership:** `add_to_group("floaters")` — queried by `Combat.check_hazards()` and `main.start_bonus()`
 
-**Called by:**
-- `main.gd` — sets `.cell`, `.move_time`, `.chase_chance`, `.main`; calls `destroy()`, `force_red()`, `points()`
+**Unchanged by refactor.**
 
 ---
 
@@ -285,12 +345,10 @@ Main (Node2D, main.gd)
 
 **Depends on:**
 - `Game` (autoload) — `cell_center()`
-- `main` (set by main.gd) — `remove_bomb()`, `explode()`
+- `main` (set by main.gd) — `remove_bomb()`, `explode()` (wrapper → Combat)
 - `placer` (set by player.gd) — reads/writes `.bombs_alive`
 
-**Called by:**
-- `player.gd` — sets `.cell`, `.power`, `.placer`; calls via `main.register_bomb()`
-- `main.gd` — calls `chain()` during blast propagation
+**Unchanged by refactor.**
 
 ---
 
@@ -298,10 +356,9 @@ Main (Node2D, main.gd)
 
 **Depends on:**
 - `Game` (autoload) — `cell_center()`
-- `main` (set by main.gd) — `remove_blast()`
+- `main` (set by Combat.add_blast_tile) — `remove_blast()` (wrapper → Combat)
 
-**Called by:**
-- `main.gd` — sets `.cell`, `.main`; instantiated via `BlastTileScene`
+**Unchanged by refactor.**
 
 ---
 
@@ -311,13 +368,11 @@ Main (Node2D, main.gd)
 - `Game` (autoload) — `score`, `level`, `lives`, `high_score`
 - `main` — via `get_tree().get_first_node_in_group("main")`, reads `.bonus`
 
-**Child nodes accessed:** `$ScoreLabel`, `$BonusLabel`, `$StageLabel`, `$EricsLabel`, `$HighScoreLabel`
-
-**Called by:** nothing (polls in `_process()`)
+**Unchanged by refactor.**
 
 ---
 
-## Data Flow Diagram
+## Data Flow Diagram (v2)
 
 ```
 INPUT
@@ -329,60 +384,64 @@ INPUT
   │                   player.gd            main.gd              (ui_accept)
   │                   _physics_process     _unhandled_input     title→start
   │                   read_input()         start_game()          over→restart
-  │                   try_step()           build_level()
-  │                   drop_bomb()
-  │                         │                    │
-  │                         ▼                    ▼
-  │                   main.is_walkable()   spawn_floaters()
-  │                   main.has_bomb()      start_bonus()
-  │                         │                    │
-  └─────────────────────────┼────────────────────┘
-                            ▼
-                      GAME STATE (main.gd)
-                      ┌─────────────────────┐
-                      │ grid[y][x]          │
-                      │ bombs{}             │
-                      │ blasts{}            │
-                      │ items{}             │
-                      │ buried{}            │
-                      │ state, bonus        │
-                      └──────────┬──────────┘
-                                 │
-              ┌──────────────────┼──────────────────┐
-              ▼                  ▼                  ▼
-         player.gd          floater.gd          bomb.gd
-         _physics_process   _physics_process    Timer→go_off()
-              │                  │                  │
-              ▼                  ▼                  ▼
-         main.player_       main.floater_      main.explode()
-         arrived()          died()             ├─ blast_cells()
-              │                  │             ├─ add_blast_tile()
-              ▼                  ▼             └─ check_hazards()
-         apply_item()       exit_open=true          │
-         level_cleared()                         ▼
-                                          player.death()
-                                          floater.destroy()
+  │                   try_step()           build_level() ──→ LevelBuilder
+  │                   drop_bomb()               │
+  │                         │                    ▼
+  │                         ▼              spawn_floaters()
+  │                   main.is_walkable()   start_bonus()
+  │                   main.has_bomb()
+  │                         │
+  └─────────────────────────┼──────────────────────────────────┐
+                            ▼                                  │
+                      GAME STATE (main.gd)                     │
+                      ┌─────────────────────┐                  │
+                      │ grid[y][x]          │                  │
+                      │ bombs{}             │                  │
+                      │ blasts{}            │                  │
+                      │ items{}             │                  │
+                      │ buried{}            │                  │
+                      │ state, bonus        │                  │
+                      └──────────┬──────────┘                  │
+                                 │                             │
+              ┌──────────────────┼──────────────────┐          │
+              ▼                  ▼                  ▼          │
+         player.gd          floater.gd          bomb.gd        │
+         _physics_process   _physics_process    Timer→go_off() │
+              │                  │                  │          │
+              ▼                  ▼                  ▼          │
+         main.player_       main.floater_      main.explode() ─┼──→ Combat.explode()
+         arrived() ─────────┼──→ GameFlow.      │              │     ├─ blast_cells()
+              │              │   player_arrived()│              │     ├─ add_blast_tile()
+              ▼              ▼                  ▼              │     └─ check_hazards()
+         GameFlow.      GameFlow.          Combat.              │            │
+         apply_item()   floater_died()     blast_cells() ───────┘            ▼
+         level_cleared()                        │                    player.death()
+              │                                 ├── destroy_brick()   floater.destroy()
+              ▼                                 └── chain() ──→ bomb.go_off()
+         LevelBuilder.build_level()                                      │
+                                                                          ▼
+                                                                   GameFlow.floater_died()
 ```
 
 ---
 
-## Call Graph: Key Flows
+## Call Graph: Key Flows (v2)
 
 ### Game Start (Title → Playing)
 ```
 main._unhandled_input(ui_accept)
   └── main.start_game()
         ├── ui.hide() × 4 labels
-        └── main.build_level()
-              ├── main.clear_board()
+        └── main.build_level() ──→ LevelBuilder.build_level(self)
+              ├── LevelBuilder.clear_board(main)
               ├── grid generation (walls, bricks)
               ├── exit + treasure placement
-              ├── board rendering (make_rect)
+              ├── board rendering (main.make_rect)
               ├── main.spawn_floaters()
               │     └── FloaterScene.instantiate() × N
               │           └── floater._ready()
               ├── main.start_bonus()
-              └── state = "playing"
+              └── main.state = "playing"
 ```
 
 ### Bomb Drop → Explosion → Chain Reaction
@@ -392,27 +451,24 @@ player._physics_process
         └── player.drop_bomb()
               ├── bombs_alive += 1
               ├── bomb.tscn.instantiate()
-              │     ├── b.cell = cell
-              │     ├── b.power = power
-              │     └── b.placer = self
               └── main.register_bomb(b)
                     ├── bombs[b.cell] = b
                     └── entities.add_child(b)
                           └── bomb._ready()
                                 └── Timer(FUSE=2.2s) → bomb.go_off()
                                       ├── main.remove_bomb(cell)
-                                      ├── main.explode(cell, power)
+                                      ├── main.explode(cell, power) ──→ Combat.explode(self, ...)
                                       │     ├── Sfx.explode()
-                                      │     ├── main.blast_cells(origin, power)
-                                      │     │     ├── destroy_brick() per arm
+                                      │     ├── Combat.blast_cells(main, origin, power)
+                                      │     │     ├── Combat.destroy_brick(main, p)
                                       │     │     │     ├── Game.score += 10
-                                      │     │     │     └── reveal_hidden()
-                                      │     │     └── bombs[p].chain() → go_off() (recursion)
-                                      │     ├── add_blast_tile() per cell
-                                      │     │     └── BlastTileScene.instantiate()
-                                      │     └── check_hazards()
+                                      │     │     │     └── Combat.reveal_hidden(main, c)
+                                      │     │     └── main.bombs[p].chain() → go_off() (recursion)
+                                      │     ├── Combat.add_blast_tile(main, c) per cell
+                                      │     └── Combat.check_hazards(main)
                                       │           ├── player.death() if in blast
-                                      │           └── floater.destroy() if in blast
+                                      │           └── floater.destroy() ──→ main.floater_died()
+                                      │                                        ──→ GameFlow.floater_died()
                                       ├── placer.bombs_alive -= 1
                                       └── queue_free()
 ```
@@ -422,41 +478,41 @@ player._physics_process
 [floater.gd _physics_process: pixel overlap]
   └── player.death()
         └── died.emit()
-              └── main._on_player_died()
+              └── main._on_player_died() ──→ GameFlow.on_player_died(self)
                     ├── Sfx.die()
-                    ├── state = "dying"
+                    ├── main.state = "dying"
                     ├── Game.lives -= 1
-                    ├── await 1.0s
+                    ├── await main.get_tree().create_timer(1.0).timeout
                     ├── if lives <= 0:
-                    │     └── main.game_over()
-                    │           ├── state = "over"
+                    │     └── GameFlow.game_over(main)
+                    │           ├── main.state = "over"
                     │           ├── Game.save_high_score()
                     │           └── show "GAME OVER" MessageLabel
                     └── else:
-                          └── main.respawn_player()
+                          └── GameFlow.respawn_player(main)
                                 ├── reset position to SPAWN
                                 ├── invincible = true
                                 ├── flashing tween (2s)
                                 ├── invincible = false
-                                └── state = "playing"
+                                └── main.state = "playing"
 ```
 
 ### Stage Clear → Next Level
 ```
 player._on_arrived()
-  └── main.player_arrived(cell)
-        ├── if items.has(c): apply_item()
-        ├── if is_blast(c): player.death()
+  └── main.player_arrived(cell) ──→ GameFlow.player_arrived(self, cell)
+        ├── if items.has(c): GameFlow.apply_item(main, ...)
+        ├── if main.is_blast(c): main.player.death()
         └── elif c == exit_cell and exit_open:
-              └── main.level_cleared()
-                    ├── state = "clear"
-                    ├── Game.score += bonus
+              └── GameFlow.level_cleared(main)
+                    ├── main.state = "clear"
+                    ├── Game.score += main.bonus
                     ├── show "STAGE CLEAR"
                     ├── await 1.0s
                     ├── Game.level += 1
                     ├── reset player position
                     ├── player.bombs_alive = 0
-                    └── main.build_level()  (next stage)
+                    └── LevelBuilder.build_level(main)  (next stage)
 ```
 
 ### Floater AI Decision (per cell arrival)
@@ -466,24 +522,24 @@ floater._physics_process
   │     └── player.death()
   ├── if moving: return
   ├── choose_direction()
-  │     ├── build options[] (walkable, no bomb)
+  │     ├── build options[] (main.is_walkable, main.has_bomb)
   │     ├── if mood == 3 (red):
-  │     │     └── line_to_player() → chase if visible
+  │     │     └── main.line_to_player() → chase if visible
   │     ├── momentum: 55% keep facing
-  │     ├── chase_chance: line_to_player() → hunt
+  │     ├── chase_chance: main.line_to_player() → hunt
   │     └── random: options.pick_random()
   └── try_step(facing)
         ├── cell += dir
         ├── tween position (move_time)
         └── _arrived()
               ├── moving = false
-              └── if is_blast(cell): destroy()
-                    └── main.floater_died(self)
-                          ├── floaters_alive -= 1
-                          ├── Game.score += points()
+              └── if main.is_blast(cell): destroy()
+                    └── main.floater_died(self) ──→ GameFlow.floater_died(self, f)
+                          ├── main.floaters_alive -= 1
+                          ├── Game.score += f.points()
                           ├── Sfx.pop()
-                          ├── queue_free()
-                          └── if floaters_alive <= 0: exit_open = true
+                          ├── f.queue_free()
+                          └── if floaters_alive <= 0: main.exit_open = true
 ```
 
 ---
@@ -499,48 +555,53 @@ floater._physics_process
 | `res://assets/sfx/death.wav` | Audio file | sfx.gd (preload) |
 | `user://eric.save` | Save file | game.gd (read/write) |
 | `res://scenes/bomb.tscn` | PackedScene | main.gd, player.gd (preload) |
-| `res://scenes/blast_tile.tscn` | PackedScene | main.gd (preload) |
+| `res://scenes/blast_tile.tscn` | PackedScene | combat.gd (preload) |
 | `res://scenes/floater.tscn` | PackedScene | main.gd (preload) |
 | `res://scenes/player.tscn` | PackedScene | main.tscn (instance) |
 
 ---
 
-## Godot Engine APIs Used
+## Refactoring Notes (v1 → v2)
 
-| API | Used By | Purpose |
-|-----|---------|---------|
-| `Node2D` | all scene scripts | Base node type |
-| `CanvasLayer` | hud.gd | UI layer |
-| `Label` | main.tscn | HUD text |
-| `ColorRect` | main, player, floater, bomb, blast_tile | Placeholder graphics |
-| `Timer` | bomb, blast_tile, floater, main | Fuses, lifetimes, bonuses |
-| `Tween` | player, floater, main | Movement animation, flashing |
-| `Input` | player.gd | Action polling |
-| `InputEvent` | main.gd | `_unhandled_input` |
-| `FileAccess` | game.gd | Save/load high score |
-| `RandomNumberGenerator` | main.gd | Level generation |
-| `AudioStreamPlayer` | sfx.gd | Sound playback |
-| `get_tree()` | main, floater, hud | Scene tree access, groups, timers |
-| `add_to_group()` | main, player, floater | Group membership |
-| `get_nodes_in_group()` | main | Query floaters, player |
-| `preload()` | main, player, sfx | Scene and resource loading |
-| `instantiate()` | main, player | Scene instantiation |
-| `queue_free()` | all | Node deletion |
-| `create_tween()` | player, floater, main | Animation |
-| `create_timer()` | main | Async delays |
-| `signals` | player (died), bomb (timeout), etc. | Event communication |
+### What changed
+
+| Aspect | v1 (monolithic) | v2 (refactored) |
+|--------|----------------|-----------------|
+| `main.gd` size | 394 lines | 178 lines |
+| Total scripts | 8 | 11 (3 new helpers) |
+| Level generation | Inside `main.gd` | `LevelBuilder` static class |
+| Blast/combat logic | Inside `main.gd` | `Combat` static class |
+| Death/progression | Inside `main.gd` | `GameFlow` static class |
+| State ownership | `main.gd` | `main.gd` (unchanged) |
+| External interface | Direct methods | Same methods, now delegation wrappers |
+| Other scripts | — | Zero changes needed |
+
+### Design decisions
+
+1. **Static methods over instances**: Helpers are stateless — all state lives in `main.gd`. Static methods with `main` as first parameter avoid instantiation overhead and lifecycle management.
+
+2. **`class_name` over preload**: Global class registration avoids circular preload issues. `GameFlow` → `LevelBuilder` cross-reference works because `class_name` types are resolved globally at parse time.
+
+3. **Wrapper pattern**: `main.gd` preserves its public interface via thin delegation wrappers. Entity scripts (`player.gd`, `floater.gd`, `bomb.gd`, `blast_tile.gd`) require zero changes.
+
+4. **Type inference fix**: `:=` cannot infer types from `main.method()` calls when `main` is typed as `Node`. Explicit type annotations (e.g., `var k: int = main.kind_at(p)`) are required in helper classes.
+
+5. **No circular dependencies**: `GameFlow` → `LevelBuilder` is one-directional. `LevelBuilder` and `Combat` only call back to `main` (parameter), never to each other.
 
 ---
 
-## Summary Statistics
+## Summary Statistics (v2)
 
-| Metric | Count |
-|--------|-------|
-| Scripts | 8 (.gd files) |
-| Scenes | 5 (.tscn files) |
-| Autoloads | 2 (Game, Sfx) |
-| Audio assets | 5 (.wav files) |
-| Total functions (approx) | ~55 |
-| Group registrations | 3 ("main", "player", "floaters") |
-| Signal connections | ~8 |
-| External file dependencies | 11 (5 wav, 4 tscn, 1 save, 1 project) |
+| Metric | v1 | v2 |
+|--------|-----|-----|
+| Scripts | 8 | 11 |
+| Scenes | 5 | 5 |
+| Autoloads | 2 | 2 |
+| Audio assets | 5 | 5 |
+| `main.gd` lines | 394 | 178 |
+| Largest file | main.gd (394) | main.gd (178) |
+| Static helper classes | 0 | 3 |
+| Group registrations | 3 | 3 |
+| External file dependencies | 11 | 11 |
+| Files changed in refactor | — | 4 (main.gd + 3 new) |
+| Files unchanged in refactor | — | 7 (player, floater, bomb, blast_tile, hud, game, sfx) |
